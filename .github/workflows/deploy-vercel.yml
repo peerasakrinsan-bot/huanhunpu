@@ -57,6 +57,14 @@ jobs:
           godot --headless --verbose --export-release "$EXPORT_PRESET" "$EXPORT_DIR/index.html"
           test -f "$EXPORT_DIR/index.html"
 
+      - name: Add BIGBOUNG browser game
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$EXPORT_DIR/bigboung"
+          cp -R bigboung/. "$EXPORT_DIR/bigboung/"
+          test -f "$EXPORT_DIR/bigboung/index.html"
+
       - name: Upload exported site artifact
         uses: actions/upload-artifact@v4
         with:

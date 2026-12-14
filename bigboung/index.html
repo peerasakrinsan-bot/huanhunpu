@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#ff4c45">
+<title>BIGBOUNG — Side-Scrolling Mayhem</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#17172b;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#fff;touch-action:none}
+#wrap{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#34345b,#11111e)}
+canvas{display:block;width:min(100vw,177.78vh);height:min(56.25vw,100vh);max-width:100vw;max-height:100vh;background:#ffb75b;box-shadow:0 0 35px #0008}
+#hud{position:absolute;inset:0;pointer-events:none;width:min(100vw,177.78vh);height:min(56.25vw,100vh);max-width:100vw;max-height:100vh}
+.panel{position:absolute;top:3%;left:2%;right:2%;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;text-shadow:2px 2px #24213e;font-weight:900}
+.brand{font-size:clamp(16px,3.2vw,30px);letter-spacing:2px;color:#fff1d4}.stats{font-size:clamp(10px,1.7vw,15px);text-align:right;line-height:1.6}
+.bar{height:9px;width:clamp(90px,19vw,190px);background:#382d50;border:2px solid #fff;border-radius:10px;overflow:hidden;margin-top:3px}.fill{height:100%;background:#ff5264;width:100%}
+#message{position:absolute;top:15%;left:50%;transform:translateX(-50%);font-weight:1000;font-size:clamp(14px,2.6vw,24px);text-align:center;text-shadow:3px 3px #2a2445;white-space:nowrap}
+#controls{position:absolute;inset:auto 0 3% 0;display:flex;justify-content:space-between;align-items:end;padding:0 3%;pointer-events:none}
+.cluster{display:flex;gap:8px;pointer-events:auto;align-items:end}
+.ctrl{border:3px solid #fff9;background:#272344cc;color:white;border-radius:18px;min-width:clamp(48px,9vw,76px);height:clamp(48px,9vw,76px);font-size:clamp(11px,1.7vw,16px);font-weight:1000;box-shadow:0 5px #15132b;touch-action:none}
+.ctrl:active,.ctrl.down{transform:translateY(4px);box-shadow:0 1px #15132b;background:#ff5752}
+.ctrl.big{background:#ff5752;min-width:clamp(58px,11vw,90px);height:clamp(58px,11vw,90px)}
+#overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#17172bd9;padding:20px}
+.card{width:min(520px,94%);background:#fff0d4;color:#302545;border:5px solid #302545;border-radius:24px;padding:22px;text-align:center;box-shadow:0 10px #0c0b18}
+.card h1{font-size:clamp(32px,8vw,58px);line-height:1;margin:0 0 8px;color:#ff5149;letter-spacing:2px}
+.card p{font-weight:700;line-height:1.55;margin:10px 0}
+.start{background:#ff5149;color:white;border:0;border-radius:14px;padding:14px 28px;font-size:18px;font-weight:1000;box-shadow:0 5px #a92f38}
+.small{font-size:12px;opacity:.8}
+@media(orientation:portrait){.card{padding:16px}.card p{font-size:13px}}
+</style>
+</head>
+<body>
+<div id="wrap">
+<canvas id="game" width="960" height="540"></canvas>
+<div id="hud">
+ <div class="panel"><div><div class="brand">BIGBOUNG</div><div class="bar"><div id="hp" class="fill"></div></div></div>
+ <div class="stats">HP <span id="hpnum">100</span> · SCORE <span id="score">0</span><br>STAGE 01 · STREET RUMBLE</div></div>
+ <div id="message">BONK YOUR WAY THROUGH!</div>
+ <div id="controls">
+  <div class="cluster"><button class="ctrl" data-key="left">◀</button><button class="ctrl" data-key="right">▶</button><button class="ctrl" data-key="jump">JUMP</button></div>
+  <div class="cluster"><button class="ctrl big" data-key="attack">BONK!</button><button class="ctrl" data-key="spin">SPIN</button></div>
+ </div>
+</div>
+<div id="overlay"><div class="card"><h1>BIGBOUNG</h1><p>สองคู่หูป่วนถนน! ตะลุยไปทางขวา จัดการแก๊งตัวป่วนด้วยไม้ตีกระเด้งสุดกวน</p><p>◀ ▶ เคลื่อนที่ · JUMP กระโดด<br>BONK! โจมตี · SPIN หมุนกวาดรอบตัว</p><button class="start" id="start">เริ่มตะลุย!</button><p class="small">เกมต้นแบบเล่นในเบราว์เซอร์ · แนวนอนจะเล่นได้เต็มจอที่สุด</p></div></div>
+</div>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d');
+const W=960,H=540,keys={},hud={hp:document.getElementById('hp'),hpnum:document.getElementById('hpnum'),score:document.getElementById('score'),msg:document.getElementById('message')};
+let running=false,cam=0,score=0,frame=0,shake=0,gameOver=false,win=false;
+const floor=430,world=4200;
+const player={x:110,y:floor-84,w:54,h:84,vx:0,vy:0,hp:100,face:1,ground:true,atk:0,spin:0,inv:0,partner:false};
+let enemies=[];
+function spawn(){enemies=[];for(let x=520;x<world-180;x+=330+Math.random()*100)enemies.push({x,y:floor-70,w:48,h:70,hp:2,face:-1,hit:0,kind:Math.random()<.25?1:0});}
+spawn();
+function rounded(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function text(t,x,y,size,color='#fff',align='left'){ctx.fillStyle=color;ctx.font=`1000 ${size}px system-ui`;ctx.textAlign=align;ctx.fillText(t,x,y)}
+function drawBackground(){
+ ctx.fillStyle='#ffb45b';ctx.fillRect(0,0,W,H);
+ for(let i=0;i<9;i++){let x=((i*170-cam*.35)%(W+170)+W+170)%(W+170)-100;let h=120+(i*47%130);ctx.fillStyle=['#ff6f61','#7356a8','#4e86a8'][i%3];ctx.fillRect(x,220-h,125,h);ctx.fillStyle='#ffe4a8';for(let wx=x+18;wx<x+110;wx+=35)for(let wy=245-h;wy<210;wy+=42)ctx.fillRect(wx,wy,15,20)}
+ ctx.fillStyle='#51405c';ctx.fillRect(0,floor,W,H-floor);ctx.fillStyle='#f6d27c';ctx.fillRect(0,floor,W,9);
+ for(let x=-(cam%150);x<W;x+=150){ctx.fillStyle='#f7ad63';ctx.fillRect(x,floor+65,75,8)}
+ text('BOUNG STREET',W-25,85,20,'#fff0c9','right');
+}
+function drawHero(x,y,variant,scale=1,face=1){
+ ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+ rounded(8,57,15,26,6,variant?'#29365f':'#30304e');rounded(31,57,15,26,6,variant?'#29365f':'#30304e');
+ rounded(4,28,47,38,12,variant?'#fff0d4':'#f4d7a8');rounded(20,20,15,14,5,'#d99a72');
+ ctx.fillStyle=variant?'#b87858':'#e6ad82';ctx.beginPath();ctx.arc(27,12,20,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle=variant?'#24223c':'#20233f';ctx.beginPath();ctx.arc(26,8,20,Math.PI,Math.PI*2);ctx.lineTo(45,12);ctx.quadraticCurveTo(35,3,24,6);ctx.lineTo(8,17);ctx.closePath();ctx.fill();
+ ctx.fillStyle='#27223c';ctx.fillRect(15,12,7,3);ctx.fillRect(31,12,7,3);ctx.fillStyle='#fff';ctx.fillRect(17,13,3,3);ctx.fillRect(33,13,3,3);
+ ctx.strokeStyle='#6e3d42';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(22,25);ctx.lineTo(32,25);ctx.stroke();
+ if(variant){ctx.fillStyle='#453044';ctx.fillRect(11,29,33,4)}
+ ctx.save();ctx.translate(face>0?48:5,42);ctx.rotate(face>0?-.25:Math.PI+.25);
+ rounded(-4,-8,64,16,8,'#f15c57');rounded(47,-10,13,20,8,'#ffcf75');ctx.fillStyle='#ffb0a0';ctx.fillRect(8,-5,30,3);ctx.restore();ctx.restore();
+}
+function drawEnemy(e){
+ let x=e.x-cam,y=e.y;ctx.save();ctx.translate(x,y);
+ rounded(7,28,36,42,10,e.kind?'#6b4d88':'#39806e');rounded(12,4,28,29,12,e.kind?'#aa79a2':'#e0a06e');
+ ctx.fillStyle='#28213e';ctx.fillRect(17,14,5,4);ctx.fillRect(31,14,5,4);
+ rounded(5,67,16,8,4,'#292743');rounded(29,67,16,8,4,'#292743');
+ if(e.hit>0)text('OUCH!',24,-4,14,'#fff','center');ctx.restore();
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);drawBackground();
+ for(let x=300;x<world;x+=620){let sx=x-cam;if(sx>-80&&sx<W+80){rounded(sx,floor-48,42,48,8,'#e85b54');text('!',sx+21,floor-18,24,'#fff','center')}}
+ enemies.forEach(drawEnemy);drawHero(player.x-cam,player.y,0,1,player.face);
+ if(player.partner)drawHero(player.x-cam-45,player.y+5,1,.88,player.face);
+ if(player.atk>0||player.spin>0){ctx.save();ctx.translate(player.x-cam+player.face*48,player.y+42);ctx.rotate(frame*.35);ctx.strokeStyle='#fff0a8';ctx.lineWidth=9;ctx.beginPath();ctx.arc(0,0,player.spin?65:42,-1.2,1.2);ctx.stroke();ctx.restore()}
+ let gx=world-cam-80;if(gx<W+100){rounded(gx,floor-150,65,150,10,'#4b3b77');text('EXIT',gx+32,floor-165,20,'#fff','center')}
+ if(shake>0)shake--;
+}
+function damageEnemy(e,d){if(e.hp<=0)return;e.hp-=d;e.hit=10;score+=25;shake=5;if(e.hp<=0)score+=100}
+function attack(spin=false){
+ if(!running||gameOver||win)return;
+ if(spin){if(player.spin>0)return;player.spin=24}else{if(player.atk>0)return;player.atk=16}
+ let reach=spin?105:82;
+ enemies.forEach(e=>{if(e.hp>0&&Math.abs((e.x+e.w/2)-(player.x+player.w/2))<reach&&Math.abs(e.y-player.y)<60&&(spin||Math.sign(e.x-player.x)===player.face))damageEnemy(e,spin?2:1)});
+}
+function update(){
+ if(!running)return;frame++;let move=(keys.right?1:0)-(keys.left?1:0);player.vx=move*4.1;if(move)player.face=move;
+ player.x=Math.max(0,Math.min(world-100,player.x+player.vx));
+ if(keys.jump&&player.ground){player.vy=-12;player.ground=false}
+ player.vy+=.58;player.y+=player.vy;if(player.y+player.h>=floor){player.y=floor-player.h;player.vy=0;player.ground=true}
+ if(player.atk>0)player.atk--;if(player.spin>0)player.spin--;if(player.inv>0)player.inv--;
+ enemies.forEach(e=>{if(e.hp<=0)return;let dx=player.x-e.x;if(Math.abs(dx)<260){e.x+=Math.sign(dx)*.9;e.face=Math.sign(dx)}if(Math.abs(dx)<48&&Math.abs(player.y-e.y)<55&&player.inv===0){player.hp-=8;player.inv=42;shake=8}});
+ enemies=enemies.filter(e=>e.hp>0||e.x>player.x-500);
+ if(player.x>world-240){win=true;running=false;hud.msg.textContent='STAGE CLEAR!';showEnd('STAGE CLEAR!','คะแนน '+score+' · คู่หูพิชิตถนนสำเร็จ!')}
+ if(player.hp<=0){gameOver=true;running=false;showEnd('GAME OVER','คะแนน '+score+' · ลองใหม่อีกครั้ง!')}
+ cam=Math.max(0,Math.min(world-W,player.x-300));hud.hp.style.width=Math.max(0,player.hp)+'%';hud.hpnum.textContent=Math.max(0,player.hp);hud.score.textContent=score;
+ if(frame%60===0)hud.msg.textContent=['KEEP MOVING!','BONK COMBO!','NO ONE CAN STOP YOU!'][Math.floor(frame/60)%3];
+}
+function loop(){update();draw();requestAnimationFrame(loop)}
+function showEnd(title,sub){document.querySelector('#overlay').style.display='flex';document.querySelector('.card h1').textContent=title;document.querySelector('.card p').textContent=sub;document.querySelectorAll('.card p')[1].textContent='กดเริ่มใหม่เพื่อเล่นอีกครั้ง';document.querySelector('#start').textContent='เล่นอีกครั้ง'}
+document.getElementById('start').addEventListener('click',()=>{
+ document.querySelector('#overlay').style.display='none';running=true;gameOver=false;win=false;score=0;cam=0;frame=0;player.x=110;player.y=floor-player.h;player.hp=100;player.vy=0;player.inv=0;player.atk=0;player.spin=0;player.partner=true;spawn();hud.msg.textContent='BONK YOUR WAY THROUGH!';
+ document.querySelector('.card h1').textContent='BIGBOUNG';document.querySelectorAll('.card p')[0].textContent='สองคู่หูป่วนถนน! ตะลุยไปทางขวา จัดการแก๊งตัวป่วนด้วยไม้ตีกระเด้งสุดกวน';document.querySelectorAll('.card p')[1].innerHTML='◀ ▶ เคลื่อนที่ · JUMP กระโดด<br>BONK! โจมตี · SPIN หมุนกวาดรอบตัว';
+});
+document.querySelectorAll('.ctrl').forEach(b=>{
+ const k=b.dataset.key;const down=e=>{e.preventDefault();keys[k]=true;b.classList.add('down');if(k==='attack')attack(false);if(k==='spin')attack(true)};
+ const up=e=>{e.preventDefault();keys[k]=false;b.classList.remove('down')};
+ b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('pointerleave',up);
+});
+window.addEventListener('keydown',e=>{let map={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'jump',w:'jump',' ':'jump',j:'attack',k:'spin'};let k=map[e.key];if(k){e.preventDefault();if(!keys[k]){keys[k]=true;if(k==='attack')attack(false);if(k==='spin')attack(true)}}});
+window.addEventListener('keyup',e=>{let map={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'jump',w:'jump',' ':'jump',j:'attack',k:'spin'};if(map[e.key])keys[map[e.key]]=false});
+loop();
+})();
+</script>
+</body></html>
